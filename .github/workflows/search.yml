@@ -19,16 +19,16 @@ jobs:
       - name: Clone Nitro Testnode fork
         run: |
           git clone --recurse-submodules \
-            https://github.com/New-World-Revolution-99/nitro-testnode.git \
-            nitro-testnode
+            https://github.com/New-World-Revolution-99/nitro.git \
+            nitro
 
-          cd nitro-testnode
+          cd nitro
           echo "Commit: $(git rev-parse HEAD)"
           echo "Branch: $(git branch --show-current)"
 
       - name: Inspect repository structure
         run: |
-          cd nitro-testnode
+          cd nitro
 
           {
             echo "# Nitro source discovery"
@@ -51,7 +51,7 @@ jobs:
 
       - name: Search execution engine and sequencing
         run: |
-          cd nitro-testnode
+          cd nitro
 
           {
             echo
