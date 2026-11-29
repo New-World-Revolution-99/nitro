@@ -1,0 +1,100 @@
+
+name: Search Nitro Execution Paths
+
+on:
+  workflow_dispatch:
+
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v7
+
+      - name: Clone Nitro Testnode fork
+        run: |
+          git clone --recurse-submodules \
+            https://github.com/New-World-Revolution-99/nitro-testnode.git \
+            nitro-testnode
+
+          cd nitro-testnode
+          echo "Commit: $(git rev-parse HEAD)"
+          echo "Branch: $(git branch --show-current)"
+
+      - name: Inspect repository structure
+        run: |
+          cd nitro-testnode
+
+          {
+            echo "# Nitro source discovery"
+            echo
+            echo "## Commit"
+            git rev-parse HEAD
+            echo
+            echo "## Branch"
+            git branch --show-current
+            echo
+            echo "## Submodules"
+            git submodule status
+            echo
+            echo "## Go modules"
+            find . -name go.mod -not -path '*/vendor/*' -print
+            echo
+            echo "## Go source files"
+            find . -name '*.go' -not -path '*/vendor/*' -print
+          } > ../search-report.md
+
+      - name: Search execution engine and sequencing
+        run: |
+          cd nitro-testnode
+
+          {
+            echo
+            echo "# Execution engine and message processing"
+            echo
+
+            rg -n -C 5 -g '*.go' \
+              'DigestMessage|digestMessageWithBlockMutex|prefetchNextBlock|createBlockFromNextMessage|ProduceBlock|MessageWithMetadata' . || true
+
+            echo
+            echo "# Canonical state and block writes"
+            echo
+
+            rg -n -C 5 -g '*.go' \
+              'appendBlock|InsertChain|WriteBlockAndSetHeadWithTime|RecoverState|StateAt|CurrentBlock' . || true
+
+            echo
+            echo "# Mutexes, locks and goroutines"
+            echo
+
+            rg -n -C 5 -g '*.go' \
+              'createBlocksMutex|TryLock|Mutex|RWMutex|go func|WaitGroup|sync\.Once' . || true
+
+            echo
+            echo "# Sequencer and transaction pipeline"
+            echo
+
+            rg -n -C 5 -g '*.go' \
+              'SequencerInbox|Sequencer|SubmitTransaction|SendTransaction|Transaction.*(Received|Accepted)|DeliverMessage|AddTx|Pending' . || true
+
+            echo
+            echo "# Execution configuration and prefetch"
+            echo
+
+            rg -n -C 5 -g '*.go' \
+              'EnablePrefetchBlock|enable-prefetch-block|prefetchBlock|MessagePrefetchContext|beginTipRecording' . || true
+
+          } >> ../search-report.md
+
+      - name: Upload search report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-execution-search
+          path: search-report.md
+          if-no-files-found: warn
