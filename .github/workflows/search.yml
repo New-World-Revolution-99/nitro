@@ -1,5 +1,5 @@
 
-name: Nitro Critical Execution Path
+name: Nitro Critical Path analysis
 
 on:
   workflow_dispatch:
@@ -24,14 +24,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run critical execution search
+      - name: Run critical path analysis search
         run: python search.py
 
       - name: Upload critical path report
         uses: actions/upload-artifact@v6
         with:
-          name: nitro-critical-execution-path
-          path: research/06-critical-path.txt
+          name: nitro-critical-path-analysis
+          path: research/07-critical-path-analysis.txt
           if-no-files-found: error
           retention-days: 14
           
