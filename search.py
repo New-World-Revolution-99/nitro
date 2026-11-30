@@ -937,5 +937,5 @@ def write_prefetch_analysis(
                 continue
 
             report.write(
-                f"\nREFERENCE: {location(path, number)}\n"
+                f"\nREFERENCE: {location(path, number)}\n")
    
