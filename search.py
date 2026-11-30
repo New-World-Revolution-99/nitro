@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = ROOT / "research"
 REPORT = OUTPUT_DIR / "07-critical-path-analysis.txt"
 
+
 SOURCE_DIRS = [
     "execution",
     "arbnode",
@@ -42,6 +43,7 @@ SOURCE_DIRS = [
     "go-ethereum/miner",
     "go-ethereum/consensus",
 ]
+
 
 # ------------------------------------------------------------
 # TARGET FUNCTIONS
@@ -93,6 +95,7 @@ TARGET_GROUPS = {
     ],
 }
 
+
 LOCK_NAMES = [
     "insertionMutex",
     "blockProductionMutex",
@@ -100,16 +103,18 @@ LOCK_NAMES = [
     "createBlocksMutex",
 ]
 
-# These are discovery patterns, not assumptions that all fields exist.
+
 SHARED_FIELD_PATTERN = re.compile(
     r"(?i)(state|statedb|prefetch|block|message|head|"
     r"mutex|recording|cache|current|processed|index|"
     r"sequenc|insertion|reorg)"
 )
 
+
 LOCK_OPERATION_PATTERN = re.compile(
     r"\.(?:Lock|Unlock|RLock|RUnlock|TryLock)\s*\("
 )
+
 
 STATE_OPERATION_PATTERN = re.compile(
     r"StateAt\s*\(|RecoverState\s*\(|"
@@ -118,6 +123,7 @@ STATE_OPERATION_PATTERN = re.compile(
     r"\.Copy\s*\(|IntermediateRoot\s*\(|"
     r"\.Commit\s*\("
 )
+
 
 CANONICAL_OPERATION_PATTERN = re.compile(
     r"InsertChain\s*\(|"
@@ -128,11 +134,13 @@ CANONICAL_OPERATION_PATTERN = re.compile(
     r"CanonicalHash\s*\("
 )
 
+
 PREFETCH_PATTERN = re.compile(
     r"prefetch|Prefetch|speculat|Speculat|"
     r"MessagePrefetch|PrefetchContext",
     re.IGNORECASE,
 )
+
 
 TEST_PATTERN = re.compile(
     r"DigestMessage|ExecuteNextMsg|executeMessages|"
@@ -203,18 +211,22 @@ def read_sources(files: list[Path]) -> dict[Path, str]:
 # GO LEXICAL SCANNER
 # ------------------------------------------------------------
 
-def scan_to_function_body(source: str, position: int) -> int | None:
+def scan_to_function_body(
+    source: str,
+    position: int,
+) -> int | None:
     """
-    Starting immediately after a function name/signature opening
-    position, find the function body opening brace.
+    position is immediately after the opening parenthesis
+    of the function parameter list.
 
-    Parentheses and brackets inside parameters are tracked.
-    Comments, strings and rune literals are ignored.
+    Finds the opening brace of the function body while ignoring
+    comments, strings and rune literals.
 
-    This is a lightweight Go lexical scanner, not a full Go parser.
+    This is a lightweight lexical scanner, not a full Go parser.
     """
 
-    paren_depth = 0
+    # The opening '(' has already been consumed by the regex.
+    paren_depth = 1
     bracket_depth = 0
 
     state = "normal"
@@ -274,30 +286,37 @@ def scan_to_function_body(source: str, position: int) -> int | None:
                 return None
 
         elif state == "line_comment":
+
             if char == "\n":
                 state = "normal"
 
         elif state == "block_comment":
+
             if char == "*" and nxt == "/":
                 state = "normal"
                 i += 2
                 continue
 
         elif state == "string":
+
             if char == "\\":
                 i += 2
                 continue
+
             if char == '"':
                 state = "normal"
 
         elif state == "rune":
+
             if char == "\\":
                 i += 2
                 continue
+
             if char == "'":
                 state = "normal"
 
         elif state == "raw_string":
+
             if char == "`":
                 state = "normal"
 
@@ -356,30 +375,37 @@ def find_matching_brace(
                     return i
 
         elif state == "line_comment":
+
             if char == "\n":
                 state = "normal"
 
         elif state == "block_comment":
+
             if char == "*" and nxt == "/":
                 state = "normal"
                 i += 2
                 continue
 
         elif state == "string":
+
             if char == "\\":
                 i += 2
                 continue
+
             if char == '"':
                 state = "normal"
 
         elif state == "rune":
+
             if char == "\\":
                 i += 2
                 continue
+
             if char == "'":
                 state = "normal"
 
         elif state == "raw_string":
+
             if char == "`":
                 state = "normal"
 
@@ -395,7 +421,8 @@ def find_matching_brace(
 FUNCTION_PATTERN = re.compile(
     r"(?m)^[ \t]*func[ \t]+"
     r"(?:\([^()\n]*\)[ \t]*)?"
-    r"([A-Za-z_][A-Za-z0-9_]*)[ \t]*\("
+    r"([A-Za-z_][A-Za-z0-9_]*)"
+    r"(?:\[[^\]\n]*\])?[ \t]*\("
 )
 
 
@@ -430,11 +457,13 @@ def extract_functions(
         end = closing + 1
 
         line = source.count("\n", 0, start) + 1
+        end_line = source.count("\n", 0, end) + 1
 
         results.append({
             "name": name,
             "path": path,
             "line": line,
+            "end_line": end_line,
             "start": start,
             "end": end,
             "code": source[start:end],
@@ -444,10 +473,12 @@ def extract_functions(
 
 
 def build_function_index(sources):
+
     index = defaultdict(list)
     by_file = defaultdict(list)
 
     for path, source in sources.items():
+
         functions = extract_functions(path, source)
 
         for function in functions:
@@ -455,7 +486,9 @@ def build_function_index(sources):
             by_file[path].append(function)
 
     for path in by_file:
-        by_file[path].sort(key=lambda item: item["start"])
+        by_file[path].sort(
+            key=lambda item: item["start"]
+        )
 
     return index, by_file
 
@@ -469,14 +502,17 @@ def enclosing_function(
     candidates = []
 
     for function in by_file.get(path, []):
-        if function["line"] <= line:
+
+        if function["line"] <= line <= function["end_line"]:
             candidates.append(function)
 
     if not candidates:
         return None
 
-    # The closest preceding function definition is the likely owner.
-    return max(candidates, key=lambda item: item["line"])
+    return max(
+        candidates,
+        key=lambda item: item["start"],
+    )
 
 
 # ------------------------------------------------------------
@@ -484,6 +520,7 @@ def enclosing_function(
 # ------------------------------------------------------------
 
 def heading(report, title):
+
     report.write("\n\n")
     report.write("=" * 90 + "\n")
     report.write(title + "\n")
@@ -491,10 +528,12 @@ def heading(report, title):
 
 
 def location(path: Path, line: int) -> str:
+
     return f"{path.relative_to(ROOT).as_posix()}:{line}"
 
 
 def write_full_function(report, function):
+
     report.write(
         f"\n--- {function['path'].relative_to(ROOT)}:"
         f"{function['line']} | {function['name']} ---\n"
@@ -505,6 +544,7 @@ def write_full_function(report, function):
 
 
 def find_references(symbol, sources):
+
     pattern = re.compile(
         rf"\b{re.escape(symbol)}\s*\("
     )
@@ -512,9 +552,13 @@ def find_references(symbol, sources):
     results = []
 
     for path, source in sources.items():
+
         for number, line in enumerate(source.splitlines(), 1):
+
             if pattern.search(line):
-                results.append((path, number, line.strip()))
+                results.append(
+                    (path, number, line.strip())
+                )
 
     return results
 
@@ -526,7 +570,10 @@ def write_references(
     by_file,
     include_callers=True,
 ):
-    report.write(f"\n### TEXTUAL REFERENCES: {symbol}\n")
+
+    report.write(
+        f"\n### TEXTUAL REFERENCES: {symbol}\n"
+    )
 
     references = find_references(symbol, sources)
 
@@ -537,6 +584,7 @@ def write_references(
     emitted_callers = set()
 
     for path, line_number, line in references:
+
         report.write(
             f"\n{location(path, line_number)}: {line}\n"
         )
@@ -551,7 +599,10 @@ def write_references(
         )
 
         if owner is None:
-            report.write("  Enclosing function not identified.\n")
+
+            report.write(
+                "  Enclosing function not identified.\n"
+            )
             continue
 
         key = (
@@ -567,7 +618,8 @@ def write_references(
 
         report.write(
             f"\n  PROBABLE CALLER / ENCLOSING FUNCTION: "
-            f"{owner['name']} at {owner['path'].relative_to(ROOT)}:"
+            f"{owner['name']} at "
+            f"{owner['path'].relative_to(ROOT)}:"
             f"{owner['line']}\n"
         )
 
@@ -582,16 +634,25 @@ def write_target_group(
     sources,
     by_file,
 ):
+
     heading(report, title)
 
     for symbol in symbols:
-        report.write(f"\n\n## SYMBOL: {symbol}\n")
+
+        report.write(
+            f"\n\n## SYMBOL: {symbol}\n"
+        )
 
         definitions = index.get(symbol, [])
 
         if not definitions:
-            report.write("No definition found in inspected directories.\n")
+
+            report.write(
+                "No definition found in inspected directories.\n"
+            )
+
         else:
+
             for function in definitions:
                 write_full_function(report, function)
 
@@ -614,12 +675,19 @@ def write_lock_analysis(
     sources,
     by_file,
 ):
-    heading(report, "6. LOCK ACQUISITION / RELEASE ANALYSIS")
+
+    heading(
+        report,
+        "6. LOCK ACQUISITION / RELEASE ANALYSIS",
+    )
 
     emitted = set()
 
     for lock_name in LOCK_NAMES:
-        report.write(f"\n\n## LOCK: {lock_name}\n")
+
+        report.write(
+            f"\n\n## LOCK: {lock_name}\n"
+        )
 
         pattern = re.compile(
             rf"\b{re.escape(lock_name)}\b"
@@ -628,10 +696,12 @@ def write_lock_analysis(
         found = False
 
         for path in files:
+
             source = sources.get(path, "")
             lines = source.splitlines()
 
             for number, line in enumerate(lines, 1):
+
                 if not pattern.search(line):
                     continue
 
@@ -665,16 +735,24 @@ def write_lock_analysis(
                 report.write(
                     "\nENCLOSING FUNCTION:\n"
                 )
+
                 write_full_function(report, owner)
 
         if not found:
             report.write("No references found.\n")
 
-    heading(report, "7. LOCK OPERATIONS IN EXECUTION FUNCTIONS")
+    heading(
+        report,
+        "7. LOCK OPERATIONS IN EXECUTION FUNCTIONS",
+    )
 
     for path, source in sources.items():
+
         for function in extract_functions(path, source):
-            if not LOCK_OPERATION_PATTERN.search(function["code"]):
+
+            if not LOCK_OPERATION_PATTERN.search(
+                function["code"]
+            ):
                 continue
 
             if not any(
@@ -697,15 +775,24 @@ STRUCT_PATTERN = re.compile(
 
 
 def extract_structs(path, source):
+
     results = []
 
     for match in STRUCT_PATTERN.finditer(source):
-        opening = source.find("{", match.start(), match.end())
+
+        opening = source.find(
+            "{",
+            match.start(),
+            match.end(),
+        )
 
         if opening == -1:
             continue
 
-        closing = find_matching_brace(source, opening)
+        closing = find_matching_brace(
+            source,
+            opening,
+        )
 
         if closing is None:
             continue
@@ -715,7 +802,11 @@ def extract_structs(path, source):
         results.append({
             "name": match.group(1),
             "path": path,
-            "line": source.count("\n", 0, match.start()) + 1,
+            "line": source.count(
+                "\n",
+                0,
+                match.start(),
+            ) + 1,
             "code": code,
         })
 
@@ -723,15 +814,22 @@ def extract_structs(path, source):
 
 
 def write_shared_fields(report, files, sources):
-    heading(report, "8. SHARED STATE AND STRUCT FIELD DISCOVERY")
+
+    heading(
+        report,
+        "8. SHARED STATE AND STRUCT FIELD DISCOVERY",
+    )
 
     for path in files:
+
         source = sources.get(path, "")
 
         for struct in extract_structs(path, source):
+
             relevant_lines = []
 
             for line in struct["code"].splitlines():
+
                 stripped = line.strip()
 
                 if not stripped:
@@ -768,15 +866,18 @@ def write_operation_contexts(
     sources,
     by_file,
 ):
+
     heading(report, title)
 
     regex = re.compile(pattern)
     emitted = set()
 
     for path in files:
+
         lines = sources.get(path, "").splitlines()
 
         for number, line in enumerate(lines, 1):
+
             if not regex.search(line):
                 continue
 
@@ -804,53 +905,37 @@ def write_operation_contexts(
                 continue
 
             emitted.add(key)
+
             write_full_function(report, owner)
 
 
 # ------------------------------------------------------------
-# TEST DISCOVERY
+# PREFETCH DISCOVERY
 # ------------------------------------------------------------
 
-def write_test_discovery(report, files, sources):
-    heading(report, "11. RELEVANT EXECUTION TESTS")
+def write_prefetch_analysis(
+    report,
+    files,
+    sources,
+    by_file,
+):
+
+    heading(
+        report,
+        "10. PREFETCH AND SPECULATIVE EXECUTION DISCOVERY",
+    )
+
+    emitted = set()
 
     for path in files:
-        if not path.name.endswith("_test.go"):
-            continue
 
         lines = sources.get(path, "").splitlines()
-        matches = []
 
-        for number, line in enumerate(lines):
-            if TEST_PATTERN.search(line):
-                matches.append(number)
+        for number, line in enumerate(lines, 1):
 
-        if not matches:
-            continue
+            if not PREFETCH_PATTERN.search(line):
+                continue
 
-        report.write(
-            f"\n--- {path.relative_to(ROOT)} ---\n"
-        )
-
-        emitted = set()
-
-        for number in matches:
-            start = max(0, number - 5)
-            end = min(len(lines), number + 6)
-
-            for index in range(start, end):
-                if index in emitted:
-                    continue
-
-                emitted.add(index)
-
-                report.write(
-                    f"{index + 1:6}: {lines[index]}\n"
-                )
-
-            report.write("...\n")
-
-
-# ------------------------------------------------------------
-# MAIN
-# ----------------
+            report.write(
+                f"\nREFERENCE: {location(path, number)}\n"
+   
