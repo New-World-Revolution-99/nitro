@@ -27,6 +27,11 @@ jobs:
       - name: Run critical path analysis search
         run: python search.py
 
+      - name: Verify critical path report
+        run: |
+          ls -la research
+          test -f research/07-critical-path-analysis.txt
+
       - name: Upload critical path report
         uses: actions/upload-artifact@v6
         with:
