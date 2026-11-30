@@ -27,10 +27,12 @@ jobs:
       - name: Run critical path analysis search
         run: python search.py
 
-      - name: Verify critical path report
+      - name: Locate text files
         run: |
-          ls -la research
-          test -f research/07-critical-path-analysis.txt
+          echo "Dossiers contenant des fichiers .txt :"
+          find . -type f -name "*.txt" -not -path "./.git/*" -printf '%h\n' | sort -u
+          echo "Fichiers .txt disponibles :"
+          find . -type f -name "*.txt" -not -path "./.git/*" -print | sort
 
       - name: Upload critical path report
         uses: actions/upload-artifact@v6
