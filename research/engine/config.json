@@ -1,0 +1,289 @@
+
+{
+  "version": 1,
+
+  "project_name": "Arbitrum Nitro",
+
+  "project": {
+    "repository": "https://github.com/OffchainLabs/nitro",
+    "commit": "6555536c7534feec131e6fda18156fef27c99ee3",
+    "branch": "",
+    "require_exact_commit": true,
+    "verify_git_repository": true,
+    "verify_working_tree": false
+  },
+
+  "nitro_root": "../nitro",
+
+  "output": "../nitro-six-part-engine.json",
+
+  "go_version": "1.25",
+
+  "scope": [
+    "."
+  ],
+
+  "exclude": [
+    ".git",
+    "node_modules",
+    "build",
+    "dist",
+    "coverage",
+    "tmp",
+    "testdata"
+  ],
+
+  "target": {
+    "chain": "Arbitrum One",
+    "network_id": 42161,
+
+    "primary_subject": "Native ETH transfer",
+
+    "subjects": [
+      "Native ETH reception",
+      "Native ETH transfer",
+      "Balance crediting",
+      "Balance debiting",
+      "StateDB",
+      "StateObject",
+      "State snapshots",
+      "Transaction checkpoints",
+      "Transaction rollback",
+      "Memory object lifecycle",
+      "Shared mutable references",
+      "State restoration"
+    ],
+
+    "excluded_subjects": [
+      "Retryable tickets"
+    ]
+  },
+
+  "entry_points": [
+    "TransactionStreamer.ExecuteNextMsg",
+    "StateDB.AddBalance",
+    "StateDB.SubBalance",
+    "StateDB.SetBalance",
+    "StateDB.GetBalance",
+    "StateDB.Snapshot",
+    "StateDB.RevertToSnapshot"
+  ],
+
+  "execution": {
+    "max_files": 100000,
+    "workers": 8,
+    "strict": false,
+    "deterministic": true,
+    "continue_on_phase_error": true,
+    "context_timeout_seconds": 0
+  },
+
+  "analysis": {
+    "go_language": {
+      "enabled": true,
+      "pointer_semantics": true,
+      "slice_aliasing": true,
+      "map_aliasing": true,
+      "struct_copy_semantics": true,
+      "interface_semantics": true,
+      "closure_capture": true,
+      "escape_analysis": true,
+      "garbage_collection": true,
+      "concurrency_model": true,
+      "atomic_operations": true,
+      "unsafe_usage": true
+    },
+
+    "standard_library": {
+      "enabled": true,
+      "packages": [
+        "sync",
+        "sync/atomic",
+        "context",
+        "runtime",
+        "time",
+        "io",
+        "bytes",
+        "encoding",
+        "reflect",
+        "unsafe"
+      ],
+      "discover_transitive_imports": true
+    },
+
+    "dependencies": {
+      "enabled": true,
+      "analyze_go_mod": true,
+      "analyze_go_sum": true,
+      "analyze_replacements": true,
+      "analyze_vendored_modules": true,
+      "analyze_local_replacements": true,
+      "track_dependency_versions": true,
+      "important_dependencies": [
+        "github.com/ethereum/go-ethereum",
+        "github.com/holiman/uint256",
+        "golang.org/x/sync",
+        "github.com/cockroachdb/pebble",
+        "golang.org/x/tools"
+      ]
+    },
+
+    "nitro_cartography": {
+      "enabled": true,
+      "trace_native_eth": true,
+      "trace_balance_mutations": true,
+      "trace_state_objects": true,
+      "trace_snapshots": true,
+      "trace_checkpoints": true,
+      "trace_rollbacks": true,
+      "trace_transaction_lifecycle": true,
+      "trace_indirect_calls": true,
+      "trace_interfaces": true,
+      "trace_hooks": true,
+      "trace_concurrency": true
+    },
+
+    "cross_analysis": {
+      "enabled": true,
+      "correlate_go_semantics": true,
+      "correlate_standard_library": true,
+      "correlate_dependencies": true,
+      "correlate_nitro_symbols": true,
+      "detect_shared_references": true,
+      "detect_shallow_copies": true,
+      "detect_untracked_mutations": true,
+      "detect_mutation_after_snapshot": true
+    },
+
+    "rollback_analysis": {
+      "enabled": true,
+      "inspect_snapshot_creation": true,
+      "inspect_snapshot_reversion": true,
+      "inspect_journal_entries": true,
+      "inspect_object_lifecycle": true,
+      "inspect_balance_restoration": true,
+      "inspect_auxiliary_state": true,
+      "inspect_shared_references": true,
+      "inspect_concurrent_mutations": true,
+
+      "persistence_levels": [
+        "memory",
+        "execution_context",
+        "transaction",
+        "canonical_state"
+      ]
+    }
+  },
+
+  "static_analysis": {
+    "ast": {
+      "enabled": true,
+      "include_comments": true,
+      "include_tests": true,
+      "include_generated_files": true,
+      "record_source_positions": true
+    },
+
+    "ssa": {
+      "enabled": true,
+      "build_dependencies": true,
+      "build_all_syntax": true,
+      "include_tests": true
+    },
+
+    "pointers": {
+      "enabled": true,
+      "track_pointer_returns": true,
+      "track_pointer_arguments": true,
+      "track_field_aliases": true,
+      "track_shared_objects": true,
+      "track_interface_values": true,
+      "track_slice_backing_arrays": true
+    },
+
+    "mutations": {
+      "enabled": true,
+      "detect_field_assignments": true,
+      "detect_pointer_dereferences": true,
+      "detect_map_mutations": true,
+      "detect_slice_mutations": true,
+      "detect_method_mutations": true,
+      "detect_mutations_without_journal": true
+    },
+
+    "callgraph": {
+      "enabled": true,
+      "static_callgraph": true,
+      "cha_callgraph": true,
+      "rta_callgraph": true,
+      "trace_callers": true,
+      "trace_callees": true,
+      "maximum_depth": 0
+    }
+  },
+
+  "hypotheses": [
+    {
+      "id": "HYP-001",
+      "name": "Mutable balance pointer exposure",
+      "enabled": true,
+      "target": "StateDB.GetBalance",
+      "question": "Can a mutable balance pointer be modified outside the normal journaled mutation path?"
+    },
+    {
+      "id": "HYP-002",
+      "name": "Shared references between StateDB copies",
+      "enabled": true,
+      "target": "stateObject.deepCopy",
+      "question": "Can copied state objects retain references to mutable data shared with their originals?"
+    },
+    {
+      "id": "HYP-003",
+      "name": "Auxiliary balance data lifecycle",
+      "enabled": true,
+      "target": "arbExtraData.unexpectedBalanceDelta",
+      "question": "Can auxiliary balance data survive a checkpoint restoration or transaction rollback?"
+    },
+    {
+      "id": "HYP-004",
+      "name": "Concurrent state object access",
+      "enabled": true,
+      "target": "StateDB.IntermediateRoot",
+      "question": "Can concurrent operations interact with mutable objects involved in snapshots or rollback?"
+    },
+    {
+      "id": "HYP-005",
+      "name": "Closure capture and object lifetime",
+      "enabled": true,
+      "target": "Go closures and goroutines",
+      "question": "Can captured references remain accessible beyond the execution context that created them?"
+    }
+  ],
+
+  "evidence": {
+    "required": true,
+    "record_file": true,
+    "record_line": true,
+    "record_function": true,
+    "record_symbol": true,
+    "record_call_chain": true,
+    "record_source_snippet": true,
+    "record_confidence": true,
+    "record_limitations": true,
+    "minimum_confidence": "low"
+  },
+
+  "report": {
+    "format": "json",
+    "pretty": true,
+    "include_metadata": true,
+    "include_all_phases": true,
+    "include_findings": true,
+    "include_hypotheses": true,
+    "include_evidence": true,
+    "include_unresolved_questions": true,
+    "include_limitations": true,
+    "include_analysis_errors": true,
+    "include_empty_sections": true
+  }
+}
